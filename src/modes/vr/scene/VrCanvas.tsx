@@ -16,6 +16,7 @@ interface VrCanvasProps {
   texture: Texture;
   name: string;
   summary: string;
+  navigationError: string | null;
 }
 
 /** Arrastar para olhar em volta, so fora do VR: dentro dele, a cabeca controla a camera. */
@@ -25,12 +26,12 @@ function LookAroundControls() {
   return <OrbitControls enableZoom={false} enablePan={false} rotateSpeed={ORBIT_ROTATE_SPEED} />;
 }
 
-export function VrCanvas({ texture, name, summary }: VrCanvasProps) {
+export function VrCanvas({ texture, name, summary, navigationError }: VrCanvasProps) {
   return (
     <Canvas camera={{ position: CAMERA_START, fov: CAMERA_FOV }} data-testid="vr-canvas">
       <XR store={xrStore}>
         <PanoramaSphere texture={texture} />
-        <InfoPanel3D name={name} summary={summary} />
+        <InfoPanel3D name={name} summary={summary} navigationError={navigationError} />
         <LookAroundControls />
       </XR>
     </Canvas>

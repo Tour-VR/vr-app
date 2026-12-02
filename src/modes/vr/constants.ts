@@ -22,6 +22,8 @@ export const INFO_PANEL_STYLE = {
   titleSize: 0.09,
   summaryY: 0.12,
   summarySize: 0.055,
+  errorY: -0.2,
+  errorColor: '#fca5a5',
 } as const;
 /** Setas das conexoes (plano 021): abaixo da linha dos olhos, perto para mirar com o controle. */
 export const HOTSPOT_DISTANCE = 8;
