@@ -1,6 +1,7 @@
 import { OrbitControls } from '@react-three/drei';
 import { Canvas } from '@react-three/fiber';
 import { XR, createXRStore, useXR } from '@react-three/xr';
+import { Suspense } from 'react';
 import type { Texture } from 'three';
 import { CAMERA_FOV, CAMERA_START, ORBIT_ROTATE_SPEED } from '../constants';
 import type { HotspotLayout } from '../hotspots';
@@ -36,10 +37,16 @@ export function VrCanvas(props: VrCanvasProps) {
     <Canvas camera={{ position: CAMERA_START, fov: CAMERA_FOV }} data-testid="vr-canvas">
       <XR store={xrStore}>
         <PanoramaSphere texture={texture} />
-        <InfoPanel3D name={name} summary={summary} navigationError={navigationError} />
-        {hotspots.map((layout) => (
-          <Hotspot key={layout.targetSlug} layout={layout} onSelect={onNavigate} />
-        ))}
+        {/*
+          O `Text` do drei suspende enquanto carrega a fonte. Sem este Suspense local, a
+          suspensao sobe ate o Suspense da rota e troca a cena por "Carregando…".
+        */}
+        <Suspense fallback={null}>
+          <InfoPanel3D name={name} summary={summary} navigationError={navigationError} />
+          {hotspots.map((layout) => (
+            <Hotspot key={layout.targetSlug} layout={layout} onSelect={onNavigate} />
+          ))}
+        </Suspense>
         <LookAroundControls />
       </XR>
     </Canvas>
