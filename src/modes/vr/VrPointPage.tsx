@@ -1,10 +1,12 @@
-import { Link, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorState } from '../../core/components/ErrorState';
 import { LoadingState } from '../../core/components/LoadingState';
 import { ROUTES } from '../../core/constants/routes';
 import { useRegisterVisit } from '../../core/hooks/useRegisterVisit';
 import { PointNotFound } from '../ar/PointNotFound';
-import { type VrTourView, useVrTour } from './hooks/useVrTour';
+import { type VrTour, type VrTourView, useVrTour } from './hooks/useVrTour';
+import { layoutHotspots } from './hotspots';
 import { VrCanvas } from './scene/VrCanvas';
 import { SceneOverlay } from './SceneOverlay';
 
@@ -22,10 +24,12 @@ function NoPanorama({ slug }: { slug: string }) {
 interface PanoramaSceneProps {
   view: VrTourView;
   navigationError: string | null;
+  onNavigate: (targetSlug: string) => void;
 }
 
-function PanoramaScene({ view, navigationError }: PanoramaSceneProps) {
+function PanoramaScene({ view, navigationError, onNavigate }: PanoramaSceneProps) {
   const { point, texture } = view;
+  const hotspots = useMemo(() => layoutHotspots(point.connections), [point.connections]);
   return (
     <div className="relative h-dvh w-full bg-black">
       <VrCanvas
@@ -33,9 +37,38 @@ function PanoramaScene({ view, navigationError }: PanoramaSceneProps) {
         name={point.name}
         summary={point.summary}
         navigationError={navigationError}
+        hotspots={hotspots}
+        onNavigate={onNavigate}
       />
-      <SceneOverlay point={point} navigationError={navigationError} />
+      <SceneOverlay
+        point={point}
+        navigationError={navigationError}
+        hotspots={hotspots}
+        onNavigate={onNavigate}
+      />
     </div>
+  );
+}
+
+/**
+ * Navegacao entre pontos: a URL acompanha o ponto (voltar do navegador funciona). Se o
+ * vizinho falhar, a URL volta ao ponto que continua na tela, para que um novo clique no
+ * mesmo vizinho tente de novo.
+ */
+function useTourNavigation(slug: string, tour: VrTour): (targetSlug: string) => void {
+  const navigate = useNavigate();
+  const shownSlug = tour.current?.point.slug;
+  const failed = tour.navigationError !== null;
+  useEffect(() => {
+    if (failed && shownSlug !== undefined && shownSlug !== slug) {
+      void navigate(ROUTES.vrPoint(shownSlug), { replace: true });
+    }
+  }, [failed, shownSlug, slug, navigate]);
+  return useCallback(
+    (targetSlug: string) => {
+      void navigate(ROUTES.vrPoint(targetSlug));
+    },
+    [navigate],
   );
 }
 
@@ -47,6 +80,7 @@ function PanoramaScene({ view, navigationError }: PanoramaSceneProps) {
 export function VrPointPage() {
   const { slug = '' } = useParams();
   const tour = useVrTour(slug);
+  const onNavigate = useTourNavigation(slug, tour);
   useRegisterVisit(tour.current?.point.slug, 'vr', tour.status === 'ready');
 
   switch (tour.status) {
@@ -67,6 +101,12 @@ export function VrPointPage() {
         </main>
       );
     case 'ready':
-      return <PanoramaScene view={tour.current} navigationError={tour.navigationError} />;
+      return (
+        <PanoramaScene
+          view={tour.current}
+          navigationError={tour.navigationError}
+          onNavigate={onNavigate}
+        />
+      );
   }
 }

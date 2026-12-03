@@ -166,6 +166,23 @@ describe('useVrTour', () => {
     expect(result.current.current?.point).toBe(A);
   });
 
+  it('nova troca apaga o aviso anterior; voltar ao ponto atual o mantem', async () => {
+    const { result, rerender } = await renderReady();
+    vi.mocked(fetchPublicPoint).mockRejectedValueOnce(new Error('rede'));
+    rerender({ s: 'b' });
+    await waitFor(() => {
+      expect(result.current.navigationError).toBe('Não foi possível abrir Cantina.');
+    });
+
+    rerender({ s: 'a' });
+    expect(result.current.navigationError).toBe('Não foi possível abrir Cantina.');
+
+    vi.mocked(fetchPublicPoint).mockReturnValueOnce(new Promise(() => undefined));
+    rerender({ s: 'b' });
+    expect(result.current.navigationError).toBeNull();
+    expect(result.current.current?.point).toBe(A);
+  });
+
   it('vizinho sem conexao cadastrada usa o slug no aviso', async () => {
     const { result, rerender } = await renderReady();
     vi.mocked(fetchPublicPoint).mockResolvedValueOnce(point('z', { panorama_url: null }));

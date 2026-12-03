@@ -62,6 +62,13 @@ export function useVrTour(slug: string): VrTour {
   const [failure, setFailure] = useState<FirstLoadFailure | null>(null);
   const [navigationError, setNavigationError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [requested, setRequested] = useState(slug);
+
+  // Nova troca de ponto apaga o aviso da falha anterior (ajuste de estado durante o render).
+  if (requested !== slug) {
+    setRequested(slug);
+    if (current?.point.slug !== slug) setNavigationError(null);
+  }
 
   useEffect(() => {
     if (current?.point.slug === slug) return;

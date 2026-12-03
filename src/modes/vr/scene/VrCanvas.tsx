@@ -3,6 +3,8 @@ import { Canvas } from '@react-three/fiber';
 import { XR, createXRStore, useXR } from '@react-three/xr';
 import type { Texture } from 'three';
 import { CAMERA_FOV, CAMERA_START, ORBIT_ROTATE_SPEED } from '../constants';
+import type { HotspotLayout } from '../hotspots';
+import { Hotspot } from './Hotspot';
 import { InfoPanel3D } from './InfoPanel3D';
 import { PanoramaSphere } from './PanoramaSphere';
 
@@ -17,6 +19,8 @@ interface VrCanvasProps {
   name: string;
   summary: string;
   navigationError: string | null;
+  hotspots: HotspotLayout[];
+  onNavigate: (targetSlug: string) => void;
 }
 
 /** Arrastar para olhar em volta, so fora do VR: dentro dele, a cabeca controla a camera. */
@@ -26,12 +30,16 @@ function LookAroundControls() {
   return <OrbitControls enableZoom={false} enablePan={false} rotateSpeed={ORBIT_ROTATE_SPEED} />;
 }
 
-export function VrCanvas({ texture, name, summary, navigationError }: VrCanvasProps) {
+export function VrCanvas(props: VrCanvasProps) {
+  const { texture, name, summary, navigationError, hotspots, onNavigate } = props;
   return (
     <Canvas camera={{ position: CAMERA_START, fov: CAMERA_FOV }} data-testid="vr-canvas">
       <XR store={xrStore}>
         <PanoramaSphere texture={texture} />
         <InfoPanel3D name={name} summary={summary} navigationError={navigationError} />
+        {hotspots.map((layout) => (
+          <Hotspot key={layout.targetSlug} layout={layout} onSelect={onNavigate} />
+        ))}
         <LookAroundControls />
       </XR>
     </Canvas>
