@@ -22,4 +22,16 @@ export const INFO_PANEL_STYLE = {
   titleSize: 0.09,
   summaryY: 0.12,
   summarySize: 0.055,
+  errorY: -0.2,
+  errorColor: '#fca5a5',
 } as const;
+/** Setas das conexoes (plano 021): abaixo da linha dos olhos, perto para mirar com o controle. */
+export const HOTSPOT_DISTANCE = 8;
+export const HOTSPOT_HEIGHT = -1.2;
+export const HOTSPOT_RADIUS = 0.35;
+export const HOTSPOT_SEGMENTS = 32;
+export const HOTSPOT_LABEL_SIZE = 0.25;
+export const HOTSPOT_HOVER_SCALE = 1.2;
+export const HOTSPOT_IDLE_OPACITY = 0.6;
+/** Tempo em que o aviso de falha ao abrir o vizinho fica na tela. */
+export const NAVIGATION_ERROR_MS = 4000;

@@ -5,10 +5,14 @@ import { INFO_PANEL_DISTANCE, INFO_PANEL_HEIGHT, INFO_PANEL_STYLE as S } from '.
 interface InfoPanel3DProps {
   name: string;
   summary: string;
+  navigationError: string | null;
 }
 
-/** Nome e resumo do ponto a frente do visitante; so existe durante a sessao imersiva. */
-export function InfoPanel3D({ name, summary }: InfoPanel3DProps) {
+/**
+ * Nome e resumo do ponto a frente do visitante, e o aviso de falha ao abrir um vizinho;
+ * so existe durante a sessao imersiva.
+ */
+export function InfoPanel3D({ name, summary, navigationError }: InfoPanel3DProps) {
   const session = useXR((state) => state.session);
   if (!session) return null;
 
@@ -38,6 +42,18 @@ export function InfoPanel3D({ name, summary }: InfoPanel3DProps) {
       >
         {summary}
       </Text>
+      {navigationError !== null ? (
+        <Text
+          position={[S.textX, S.errorY, S.textZ]}
+          anchorX="left"
+          anchorY="top"
+          fontSize={S.summarySize}
+          maxWidth={S.textWidth}
+          color={S.errorColor}
+        >
+          {navigationError}
+        </Text>
+      ) : null}
     </group>
   );
 }

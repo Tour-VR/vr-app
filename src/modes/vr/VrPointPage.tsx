@@ -1,17 +1,14 @@
-import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import type { Texture } from 'three';
+import { useCallback, useEffect, useMemo } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorState } from '../../core/components/ErrorState';
 import { LoadingState } from '../../core/components/LoadingState';
-import { PointHeader } from '../../core/components/PointHeader';
 import { ROUTES } from '../../core/constants/routes';
-import { usePoint } from '../../core/hooks/usePoint';
 import { useRegisterVisit } from '../../core/hooks/useRegisterVisit';
-import type { PointDetail } from '../../core/types';
 import { PointNotFound } from '../ar/PointNotFound';
-import { useImmersiveVrSupport } from './hooks/useImmersiveVrSupport';
-import { usePanoramaTexture } from './hooks/usePanoramaTexture';
-import { VrCanvas, xrStore } from './scene/VrCanvas';
+import { type VrTour, type VrTourView, useVrTour } from './hooks/useVrTour';
+import { layoutHotspots } from './hotspots';
+import { VrCanvas } from './scene/VrCanvas';
+import { SceneOverlay } from './SceneOverlay';
 
 function NoPanorama({ slug }: { slug: string }) {
   return (
@@ -24,83 +21,69 @@ function NoPanorama({ slug }: { slug: string }) {
   );
 }
 
-function SceneOverlay({ point }: { point: PointDetail }) {
-  const vrSupported = useImmersiveVrSupport();
-  const [infoOpen, setInfoOpen] = useState(true);
-
-  return (
-    <div className="absolute inset-x-3 top-3 mx-auto flex max-w-prose flex-col gap-3 rounded-lg bg-white/90 p-4 text-base">
-      {infoOpen ? <PointHeader name={point.name} summary={point.summary} /> : null}
-      <p className="text-gray-700">Arraste para olhar em volta.</p>
-      <div className="flex flex-wrap items-center gap-3">
-        {vrSupported ? (
-          <button
-            type="button"
-            onClick={() => void xrStore.enterVR()}
-            className="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white"
-          >
-            Entrar em VR
-          </button>
-        ) : null}
-        <button
-          type="button"
-          aria-expanded={infoOpen}
-          onClick={() => {
-            setInfoOpen((open) => !open);
-          }}
-          className="text-blue-700 underline"
-        >
-          {infoOpen ? 'Ocultar informações' : 'Mostrar informações'}
-        </button>
-        <Link to={ROUTES.vr} className="text-blue-700 underline">
-          Voltar à lista
-        </Link>
-      </div>
-    </div>
-  );
+interface PanoramaSceneProps {
+  view: VrTourView;
+  navigationError: string | null;
+  onNavigate: (targetSlug: string) => void;
 }
 
-function PanoramaScene({ point, texture }: { point: PointDetail; texture: Texture }) {
+function PanoramaScene({ view, navigationError, onNavigate }: PanoramaSceneProps) {
+  const { point, texture } = view;
+  const hotspots = useMemo(() => layoutHotspots(point.connections), [point.connections]);
   return (
     <div className="relative h-dvh w-full bg-black">
-      <VrCanvas texture={texture} name={point.name} summary={point.summary} />
-      <SceneOverlay point={point} />
+      <VrCanvas
+        texture={texture}
+        name={point.name}
+        summary={point.summary}
+        navigationError={navigationError}
+        hotspots={hotspots}
+        onNavigate={onNavigate}
+      />
+      <SceneOverlay
+        point={point}
+        navigationError={navigationError}
+        hotspots={hotspots}
+        onNavigate={onNavigate}
+      />
     </div>
   );
 }
 
-function CenteredError({ message, onRetry }: { message?: string; onRetry: () => void }) {
-  return (
-    <main className="mx-auto max-w-prose px-4">
-      <ErrorState message={message} onRetry={onRetry} />
-    </main>
+/**
+ * Navegacao entre pontos: a URL acompanha o ponto (voltar do navegador funciona). Se o
+ * vizinho falhar, a URL volta ao ponto que continua na tela, para que um novo clique no
+ * mesmo vizinho tente de novo.
+ */
+function useTourNavigation(slug: string, tour: VrTour): (targetSlug: string) => void {
+  const navigate = useNavigate();
+  const shownSlug = tour.current?.point.slug;
+  const failed = tour.navigationError !== null;
+  useEffect(() => {
+    if (failed && shownSlug !== undefined && shownSlug !== slug) {
+      void navigate(ROUTES.vrPoint(shownSlug), { replace: true });
+    }
+  }, [failed, shownSlug, slug, navigate]);
+  return useCallback(
+    (targetSlug: string) => {
+      void navigate(ROUTES.vrPoint(targetSlug));
+    },
+    [navigate],
   );
 }
 
-function PanoramaView({ point, onRetry }: { point: PointDetail; onRetry: () => void }) {
-  const texture = usePanoramaTexture(point.panorama_url);
-  useRegisterVisit(point.slug, 'vr', texture.status === 'success');
-
-  switch (texture.status) {
-    case 'loading':
-      return <LoadingState />;
-    case 'not-found':
-      return <NoPanorama slug={point.slug} />;
-    case 'error':
-      return <CenteredError message="Não foi possível carregar o panorama." onRetry={onRetry} />;
-    case 'success':
-      return <PanoramaScene point={point} texture={texture.data} />;
-  }
-}
-
-/** Cena 360 do ponto (modo VR remoto), rota `/vr/:slug`. */
+/**
+ * Cena 360 do ponto (modo VR remoto), rota `/vr/:slug`. Carregamento e erro de pagina
+ * inteira so aparecem na primeira carga: depois, a cena fica montada entre um ponto e
+ * outro, para nao encerrar a sessao VR (plano 021).
+ */
 export function VrPointPage() {
   const { slug = '' } = useParams();
-  const { state, reload } = usePoint(slug);
-  // Nova tentativa do panorama: trocar a key remonta a vista e carrega a textura de novo.
-  const [attempt, setAttempt] = useState(0);
+  const tour = useVrTour(slug);
+  const onNavigate = useTourNavigation(slug, tour);
+  useRegisterVisit(tour.current?.point.slug, 'vr', tour.status === 'ready');
 
-  switch (state.status) {
+  switch (tour.status) {
     case 'loading':
       return <LoadingState />;
     case 'not-found':
@@ -109,16 +92,20 @@ export function VrPointPage() {
           <PointNotFound />
         </main>
       );
+    case 'no-panorama':
+      return <NoPanorama slug={slug} />;
     case 'error':
-      return <CenteredError onRetry={reload} />;
-    case 'success':
       return (
-        <PanoramaView
-          key={attempt}
-          point={state.data}
-          onRetry={() => {
-            setAttempt((value) => value + 1);
-          }}
+        <main className="mx-auto max-w-prose px-4">
+          <ErrorState onRetry={tour.retry} />
+        </main>
+      );
+    case 'ready':
+      return (
+        <PanoramaScene
+          view={tour.current}
+          navigationError={tour.navigationError}
+          onNavigate={onNavigate}
         />
       );
   }

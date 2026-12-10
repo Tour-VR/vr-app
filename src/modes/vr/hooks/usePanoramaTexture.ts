@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { SRGBColorSpace, type Texture, TextureLoader } from 'three';
-import { mediaSrc } from '../../../core/media';
+import type { Texture } from 'three';
 import type { AsyncState } from '../../../core/types/async';
+import { loadPanoramaTexture } from '../panoramaTexture';
 
 interface Settled {
   url: string;
@@ -11,7 +11,7 @@ interface Settled {
 /**
  * Carrega o panorama equirretangular como textura. `url` nula (ponto sem panorama) vira
  * `not-found`. A textura e descartada (`dispose`) ao trocar de URL ou desmontar, para nao
- * acumular memoria de GPU quando o visitante passa de um ponto a outro (plano 021).
+ * acumular memoria de GPU.
  */
 export function usePanoramaTexture(url: string | null): AsyncState<Texture> {
   const [settled, setSettled] = useState<Settled | null>(null);
@@ -20,13 +20,12 @@ export function usePanoramaTexture(url: string | null): AsyncState<Texture> {
     if (url === null) return;
     let cancelled = false;
     let loaded: Texture | null = null;
-    new TextureLoader().loadAsync(mediaSrc(url)).then(
+    loadPanoramaTexture(url).then(
       (texture) => {
         if (cancelled) {
           texture.dispose();
           return;
         }
-        texture.colorSpace = SRGBColorSpace;
         loaded = texture;
         setSettled({ url, state: { status: 'success', data: texture } });
       },

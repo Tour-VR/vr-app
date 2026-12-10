@@ -7,12 +7,12 @@ import { fetchPublicPoint } from '../../core/api/points';
 import { registerVisit } from '../../core/api/visits';
 import type { PointDetail } from '../../core/types';
 import { useImmersiveVrSupport } from './hooks/useImmersiveVrSupport';
-import { usePanoramaTexture } from './hooks/usePanoramaTexture';
+import { loadPanoramaTexture } from './panoramaTexture';
 import { VrPointPage } from './VrPointPage';
 
 vi.mock('../../core/api/points');
 vi.mock('../../core/api/visits');
-vi.mock('./hooks/usePanoramaTexture');
+vi.mock('./panoramaTexture');
 vi.mock('./hooks/useImmersiveVrSupport');
 const enterVR = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock('./scene/VrCanvas', () => ({
@@ -20,7 +20,6 @@ vi.mock('./scene/VrCanvas', () => ({
   xrStore: { enterVR },
 }));
 
-const TEXTURE = new Texture();
 const POINT: PointDetail = {
   slug: 'biblioteca',
   name: 'Biblioteca Central',
@@ -45,7 +44,7 @@ describe('VrPointPage', () => {
   beforeEach(() => {
     vi.mocked(registerVisit).mockReset().mockResolvedValue(undefined);
     vi.mocked(useImmersiveVrSupport).mockReturnValue(false);
-    vi.mocked(usePanoramaTexture).mockReturnValue({ status: 'success', data: TEXTURE });
+    vi.mocked(loadPanoramaTexture).mockReset().mockResolvedValue(new Texture());
   });
 
   it('mostra "Carregando" enquanto busca o ponto', () => {
@@ -63,16 +62,19 @@ describe('VrPointPage', () => {
     expect(screen.getByRole('heading', { name: 'Biblioteca Central' })).toBeInTheDocument();
     expect(screen.getByText('Arraste para olhar em volta.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Voltar à lista' })).toHaveAttribute('href', '/vr');
-    expect(usePanoramaTexture).toHaveBeenCalledWith('/media/360.jpg');
+    expect(loadPanoramaTexture).toHaveBeenCalledWith('/media/360.jpg');
     expect(registerVisit).toHaveBeenCalledExactlyOnceWith('biblioteca', 'vr');
   });
 
   it('nao registra visita enquanto a textura carrega', async () => {
-    vi.mocked(usePanoramaTexture).mockReturnValue({ status: 'loading' });
+    vi.mocked(loadPanoramaTexture).mockReturnValue(new Promise(() => undefined));
     vi.mocked(fetchPublicPoint).mockResolvedValue(POINT);
     renderPage();
 
-    await screen.findByRole('status');
+    await vi.waitFor(() => {
+      expect(loadPanoramaTexture).toHaveBeenCalled();
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('Carregando');
     expect(screen.queryByTestId('vr-canvas')).not.toBeInTheDocument();
     expect(registerVisit).not.toHaveBeenCalled();
   });
@@ -105,7 +107,6 @@ describe('VrPointPage', () => {
   });
 
   it('sem panorama mostra a mensagem e o link para /p/<slug>', async () => {
-    vi.mocked(usePanoramaTexture).mockReturnValue({ status: 'not-found' });
     vi.mocked(fetchPublicPoint).mockResolvedValue({ ...POINT, panorama_url: null });
     renderPage();
 
@@ -114,17 +115,16 @@ describe('VrPointPage', () => {
       'href',
       '/p/biblioteca',
     );
+    expect(loadPanoramaTexture).not.toHaveBeenCalled();
     expect(registerVisit).not.toHaveBeenCalled();
   });
 
-  it('erro no panorama mostra a mensagem e tenta de novo', async () => {
-    vi.mocked(usePanoramaTexture).mockReturnValue({ status: 'error' });
+  it('erro no panorama mostra ErrorState e tenta de novo', async () => {
+    vi.mocked(loadPanoramaTexture).mockRejectedValueOnce(new Error('404'));
     vi.mocked(fetchPublicPoint).mockResolvedValue(POINT);
     renderPage();
 
-    expect(await screen.findByText('Não foi possível carregar o panorama.')).toBeInTheDocument();
-    vi.mocked(usePanoramaTexture).mockReturnValue({ status: 'success', data: TEXTURE });
-    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Tentar de novo' }));
     expect(await screen.findByTestId('vr-canvas')).toBeInTheDocument();
   });
 
